@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz - Saúde do Idoso</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        #timer { color: #dc2626; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        #quiz-container { max-height: 100vh; overflow-y: auto; }
+        #review { max-height: 55vh; overflow-y: auto; padding-bottom: 3rem; }
+        @media (max-width: 640px) {
+            h1 { font-size: 1.4rem; }
+            #question, #feedback, #score, #review p { font-size: 0.95rem; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 to-purple-100 flex items-center justify-center min-h-screen p-3">
+    <div id="quiz-container" class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-lg text-center">
+        <h1 class="text-2xl font-bold text-indigo-800 mb-6">Quiz – Propostas Educativas e Preventivas em Saúde do Idoso</h1>
+      
+        <input type="text" id="name-input" placeholder="Digite seu nome ou equipe" class="border-2 border-indigo-300 rounded-lg p-3 w-11/12 mb-5 focus:outline-none focus:ring-4 focus:ring-indigo-400">
+        <button id="start-btn" class="bg-yellow-400 hover:bg-yellow-500 text-black font-bold py-3 px-10 rounded-lg transition shadow-lg">Iniciar Quiz</button>
+        <div id="question" class="text-lg font-medium mt-8 hidden"></div>
+        <div id="options" class="flex flex-col gap-4 mt-6 hidden"></div>
+        <div id="timer" class="text-2xl font-bold mt-5 hidden">Tempo: 15s</div>
+        <div id="feedback" class="text-xl font-bold mt-5 hidden"></div>
+        <button id="next-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-10 rounded-lg mt-6 hidden">Próxima Pergunta</button>
+        <div id="score" class="text-2xl font-bold text-indigo-700 mt-10 hidden"></div>
+        <div id="review" class="text-left mt-8 hidden"></div>
+    </div>
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+        import { getDatabase, ref, push } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+        const firebaseConfig = {
+            apiKey: "AIzaSyDuMZiDbU7_x3w3FSemxT5Zk7nswbZ6srw",
+            authDomain: "quiz-saude-idoso.firebaseapp.com",
+            databaseURL: "https://quiz-saude-idoso-default-rtdb.firebaseio.com",
+            projectId: "quiz-saude-idoso",
+            storageBucket: "quiz-saude-idoso.firebasestorage.app",
+            messagingSenderId: "934111632220",
+            appId: "1:934111632220:web:d9b8a8c81e8715c4e1ff99",
+            measurementId: "G-EZK7122H1Q"
+        };
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const questions = [
+            { q: "Qual é o principal objetivo das propostas educativas e preventivas em saúde do idoso?", o: ["Reduzir custos apenas", "Promover autonomia e qualidade de vida", "Aumentar internações", "Focar somente em tratamento"], c: 1, e: "O foco central é promover autonomia, participação social e qualidade de vida, reconhecendo o idoso como protagonista." },
+            { q: "Nas oficinas de promoção da saúde, qual tema NÃO costuma ser trabalhado?", o: ["Alimentação saudável", "Treinamento para maratona", "Manejo de doenças crônicas", "Uso correto de medicamentos"], c: 1, e: "As oficinas são adaptadas à realidade do idoso, priorizando atividades seguras e funcionais, nunca treinamento de alta intensidade sem indicação." },
+            { q: "Qual é a metodologia mais recomendada para grupos de convivência com idosos?", o: ["Treinamento resistido pesado", "Atividades lúdicas, música, dança e artesanato", "Uso exclusivo de tecnologia", "Aulas expositivas longas"], c: 1, e: "Atividades lúdicas e recreativas combatem o isolamento, estimulam cognição e promovem vínculo afetivo." },
+            { q: "Na prevenção de quedas, qual ação é considerada primária?", o: ["Uso de andador após queda", "Avaliação domiciliar e adaptação do ambiente", "Cirurgia de prótese", "Fisioterapia após fratura"], c: 1, e: "Prevenção primária age antes do evento: remover tapetes, instalar barras, melhorar iluminação." },
+            { q: "O que deve ser priorizado na comunicação com idosos?", o: ["Somente escrita", "Letras ampliadas, imagens, linguagem clara e ritmo adequado", "Falar rápido e usar termos técnicos", "Evitar imagens para não infantilizar"], c: 1, e: "Respeito ao ritmo de aprendizagem, fontes grandes, ilustrações e valorização da oralidade são essenciais." },
+            { q: "Qual parceria é fundamental para a implementação das propostas?", o: ["Exclusivamente prefeituras", "Unidades Básicas de Saúde como núcleo coordenador + igrejas, associações e universidades", "Somente farmácias", "Apenas hospitais"], c: 1, e: "A UBS é o núcleo, mas o sucesso depende de rede intersetorial e comunitária." },
+            { q: "Na abordagem transcultural, o que deve ser respeitado?", o: ["Padronizar tudo", "Crenças, saberes tradicionais e contexto local", "Ignorar diferenças culturais", "Impor práticas ocidentais"], c: 1, e: "Valorizar práticas tradicionais e adaptar exemplos ao cotidiano da comunidade (ex.: uso de ervas, religiosidade)." },
+            { q: "Qual indicador mostra sucesso das ações preventivas?", o: ["Maior dependência", "Redução de internações evitáveis e quedas", "Mais medicamentos prescritos", "Aumento de cirurgias"], c: 1, e: "Menos quedas, menos internações por complicações de doenças crônicas e melhor adesão são os melhores indicadores." },
+            { q: "Qual é o princípio norteador mais importante?", o: ["Foco exclusivo na família", "O idoso como protagonista de sua saúde", "O idoso como objeto de cuidado", "Tratamento apenas medicamentoso"], c: 1, e: "Todas as ações devem reconhecer o idoso como sujeito ativo, com saberes e experiências de vida valiosas." },
+            { q: "Em contextos rurais, qual é a maior barreira identificada?", o: ["Transporte e distância até os serviços de saúde", "Excesso de médicos", "Falta de idosos", "Excesso de serviços"], c: 0, e: "O transporte é a principal barreira; por isso ações devem ir até a comunidade ou usar estratégias de busca ativa." }
+        ];
+        let current = 0, score = 0, timer, timeLeft = 15, startTime, userName = '', userAnswers = [];
+        const els = {
+            name: document.getElementById('name-input'),
+            start: document.getElementById('start-btn'),
+            question: document.getElementById('question'),
+            options: document.getElementById('options'),
+            timer: document.getElementById('timer'),
+            feedback: document.getElementById('feedback'),
+            next: document.getElementById('next-btn'),
+            score: document.getElementById('score'),
+            review: document.getElementById('review')
+        };
+        els.start.onclick = () => {
+            userName = els.name.value.trim() || 'Anônimo';
+            if (!userName) return alert('Digite seu nome para começar!');
+            els.name.classList.add('hidden');
+            els.start.classList.add('hidden');
+            showQuestion();
+        };
+        // Função para embaralhar opções e ajustar índice correto
+        function shuffleOptions(q) {
+            const options = [...q.o]; // Copia o array
+            for (let i = options.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [options[i], options[j]] = [options[j], options[i]]; // Swap
+            }
+            const newCorrectIndex = options.findIndex(opt => opt === q.o[q.c]); // Encontra nova posição da correta
+            return { shuffledOptions: options, newCorrect: newCorrectIndex };
+        }
+        function showQuestion() {
+            if (current >= questions.length) return endQuiz();
+            els.question.classList.remove('hidden');
+            els.options.classList.remove('hidden');
+            els.timer.classList.remove('hidden');
+            els.feedback.classList.add('hidden');
+            els.next.classList.add('hidden');
+            els.question.textContent = questions[current].q;
+            const shuffled = shuffleOptions(questions[current]); // Embaralha aqui
+            els.options.innerHTML = '';
+            shuffled.shuffledOptions.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white py-4 rounded-lg text-base transition shadow-md fade-in';
+                btn.textContent = opt;
+                btn.onclick = () => select(i, shuffled.newCorrect); // Passa o novo índice correto
+                els.options.appendChild(btn);
+            });
+            timeLeft = 15;
+            els.timer.textContent = `Tempo: ${timeLeft}s`;
+            startTime = Date.now();
+            timer = setInterval(() => {
+                timeLeft--;
+                els.timer.textContent = `Tempo: ${timeLeft}s`;
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    userAnswers.push({s:null,c:shuffled.newCorrect});
+                    showFeedback(false, shuffled.newCorrect, null);
+                }
+            }, 1000);
+        }
+        function select(chosen, correct) { // Agora recebe o correct ajustado
+            clearInterval(timer);
+            const isRight = chosen === correct;
+            const timeTaken = Math.floor((Date.now() - startTime)/1000);
+            userAnswers.push({s:chosen,c:correct});
+            if (isRight) score += 100 + (15 - timeTaken) * 10;
+            showFeedback(isRight, correct, chosen);
+        }
+        function showFeedback(right, correctIdx, chosen) {
+            document.querySelectorAll('#options button').forEach((b, i) => {
+                b.disabled = true;
+                if (i === correctIdx) b.classList.replace('bg-indigo-600', 'bg-green-600');
+                if (chosen !== null && i === chosen && !right) b.classList.replace('bg-indigo-600', 'bg-red-600');
+            });
+            els.feedback.classList.remove('hidden');
+            els.feedback.textContent = right ? 'Correto!' : `Errado! Resposta: ${questions[current].o[questions[current].c]}`; // Usa a original pra mostrar a correta
+            els.feedback.className = right ? 'text-green-600 text-2xl font-bold' : 'text-red-600 text-2xl font-bold';
+            els.next.classList.remove('hidden');
+            els.next.onclick = () => { current++; showQuestion(); };
+            els.timer.classList.add('hidden');
+        }
+        function endQuiz() {
+            [els.question, els.options, els.timer, els.feedback, els.next].forEach(e => e.classList.add('hidden'));
+            els.score.classList.remove('hidden');
+            els.review.classList.remove('hidden');
+            els.score.innerHTML = `<span class="text-indigo-800">Parabéns, ${userName}!</span><br>Sua pontuação final:<br><span class="text-5xl text-indigo-600 font-bold">${score}</span> pontos`;
+            els.review.innerHTML = '<h2 class="text-2xl font-bold text-indigo-800 mb-6 text-center">Revisão Completa</h2>';
+            questions.forEach((q, i) => {
+                const ua = userAnswers[i];
+                const certo = ua.s === ua.c; // Usa o c ajustado salvo
+                const textoResposta = ua.s === null ? 'Tempo esgotado' : q.o[q.c]; // Mas mostra a original pro review
+                els.review.innerHTML += `
+                    <div class="mb-6 p-5 bg-gray-50 rounded-xl fade-in shadow">
+                        <p class="font-semibold text-gray-800 text-lg">${i+1}. ${q.q}</p>
+                        <p class="${certo ? 'text-green-600' : 'text-red-600'} font-medium">Sua resposta: ${textoResposta} ${certo ? '✓' : '✗'}</p>
+                        <p class="text-gray-700">Correta: <strong>${q.o[q.c]}</strong></p>
+                        <p class="text-sm italic text-gray-600 mt-3 bg-white p-3 rounded-lg">${q.e}</p>
+                    </div>`;
+            });
+            push(ref(database, 'scores'), {
+                name: userName,
+                score,
+                timestamp: new Date().toISOString(),
+                tema: "Saúde do Idoso"
+            });
+        }
+    </script>
+</body>
+</html>
