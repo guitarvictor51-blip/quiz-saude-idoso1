@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Scores Quiz Saúde do Idoso</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background: linear-gradient(to br, #f0f9ff, #e0e7ff); overflow: hidden; }
+        #table-container { max-height: 200px; overflow-y: auto; }
+        #chart-container { height: 500px; } /* Um pouquinho mais alto pra labels */
+        @media (max-width: 640px) { #chart-container { height: 350px; } }
+        canvas { height: 100% !important; width: 100% !important; }
+    </style>
+</head>
+<body class="min-h-screen p-4">
+    <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-h-screen overflow-hidden flex flex-col">
+        <div class="flex justify-between items-center mb-6 flex-shrink-0">
+            <h1 class="text-3xl font-bold text-indigo-800">Dashboard - Scores: Saúde do Idoso</h1>
+            <button id="clear-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition shadow-md">Zerar Todos os Scores</button>
+        </div>
+        <div id="loading" class="text-center text-gray-500 mb-4 flex-1 flex items-center justify-center">Carregando scores...</div>
+        <div id="content-container" class="hidden flex-1 flex flex-col overflow-hidden">
+            <div id="table-container" class="mb-4 flex-shrink-0">
+                <table class="w-full border-collapse border border-gray-300">
+                    <thead>
+                        <tr class="bg-indigo-600 text-white">
+                            <th class="border border-gray-300 p-3 text-left">Nome/Equipe</th>
+                            <th class="border border-gray-300 p-3 text-left">Pontuação</th>
+                            <th class="border border-gray-300 p-3 text-left">Data/Hora</th>
+                            <th class="border border-gray-300 p-3 text-left">Tema</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scores-table"></tbody>
+                </table>
+            </div>
+            <div id="stats" class="p-4 bg-indigo-50 rounded-lg mb-4 flex-shrink-0">
+                <p id="total" class="text-lg font-semibold text-indigo-800"></p>
+                <p id="media" class="text-sm text-gray-600"></p>
+                <p id="top-score" class="text-sm text-gray-600"></p>
+            </div>
+            <div id="chart-container" class="bg-gray-50 p-4 rounded-lg flex-shrink-0">
+                <h2 class="text-xl font-bold text-indigo-800 mb-4 text-center">Gráfico de Pontuações</h2>
+                <canvas id="scores-chart"></canvas>
+            </div>
+        </div>
+    </div>
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+        import { getDatabase, ref, onValue, remove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+        const firebaseConfig = {
+            apiKey: "AIzaSyDuMZiDbU7_x3w3FSemxT5Zk7nswbZ6srw",
+            authDomain: "quiz-saude-idoso.firebaseapp.com",
+            databaseURL: "https://quiz-saude-idoso-default-rtdb.firebaseio.com",
+            projectId: "quiz-saude-idoso",
+            storageBucket: "quiz-saude-idoso.firebasestorage.app",
+            messagingSenderId: "934111632220",
+            appId: "1:934111632220:web:d9b8a8c81e8715c4e1ff99",
+            measurementId: "G-EZK7122H1Q"
+        };
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const scoresRef = ref(database, 'scores');
+        let scores = [];
+        let chart;
+
+        // Botão para zerar
+        document.getElementById('clear-btn').onclick = () => {
+            if (confirm('Tem certeza? Isso vai apagar TODOS os scores do tema "Saúde do Idoso"!')) {
+                remove(scoresRef).then(() => {
+                    alert('Scores zerados com sucesso!');
+                    scores = [];
+                    displayScores();
+                }).catch(err => alert('Erro ao zerar: ' + err.message));
+            }
+        };
+
+        onValue(scoresRef, (snapshot) => {
+            console.log('Firebase snapshot recebido!');
+            scores = [];
+            snapshot.forEach((child) => {
+                const data = child.val();
+                if (data.tema === "Saúde do Idoso") {
+                    scores.push({ ...data, id: child.key });
+                }
+            });
+            console.log(`Scores carregados: ${scores.length}`);
+            scores.sort((a, b) => b.score - a.score);
+            displayScores();
+        });
+
+        function displayScores() {
+            const tbody = document.getElementById('scores-table');
+            const loading = document.getElementById('loading');
+            const contentContainer = document.getElementById('content-container');
+            tbody.innerHTML = '';
+            if (scores.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-gray-500">Nenhum score ainda! Jogue o quiz pra popular.</td></tr>';
+                updateChart([{name: 'Exemplo', score: 1500}, {name: 'Teste', score: 1200}], 'Dados de Exemplo (Jogue pra ver reais!)');
+            } else {
+                const topScore = scores[0].score;
+                scores.forEach((score, index) => {
+                    const row = tbody.insertRow();
+                    const trophy = (score.score === topScore) ? ' 🏆' : '';
+                    row.innerHTML = `
+                        <td class="border border-gray-300 p-3"><strong>${index + 1}º</strong> ${score.name}${trophy}</td>
+                        <td class="border border-gray-300 p-3 font-bold text-indigo-600">${score.score} pts</td>
+                        <td class="border border-gray-300 p-3">${new Date(score.timestamp).toLocaleString('pt-BR')}</td>
+                        <td class="border border-gray-300 p-3">${score.tema}</td>
+                    `;
+                });
+                updateChart(scores, 'Pontuações Reais');
+            }
+            loading.classList.add('hidden');
+            contentContainer.classList.remove('hidden');
+            updateStats();
+        }
+
+        function updateChart(data, title) {
+            console.log('Atualizando gráfico com', data.length, 'itens');
+            const ctx = document.getElementById('scores-chart').getContext('2d');
+            if (chart) chart.destroy();
+            const labels = data.map(s => s.name.length > 6 ? s.name.slice(0, 6) + '...' : s.name); // Ainda mais curto pra caber
+            console.log('Labels gerados:', labels); // Debug: vê os nomes no console
+            const colors = data.map((_, i) => `hsl(${(i * 360 / data.length)}, 70%, 60%)`);
+            chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Pontuação',
+                        data: data.map(s => s.score),
+                        backgroundColor: colors,
+                        borderColor: 'hsl(220, 70%, 50%)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { bottom: 50 } }, // Espaço extra embaixo pros labels
+                    plugins: {
+                        title: { display: true, text: title },
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { stepSize: 100 } },
+                        x: { 
+                            ticks: { 
+                                maxRotation: 45, // Rotação fixa pra caber
+                                minRotation: 45, // Sempre roda um pouco
+                                font: { size: 11 },
+                                padding: 30 // Mais padding embaixo
+                            },
+                            barPercentage: 0.6,
+                            categoryPercentage: 0.8
+                        }
+                    },
+                    animation: { duration: 1500, easing: 'easeInOutQuart' }
+                }
+            });
+            console.log('Gráfico criado!');
+        }
+
+        function updateStats() {
+            const total = scores.length;
+            const media = total > 0 ? (scores.reduce((sum, s) => sum + s.score, 0) / total).toFixed(0) : 0;
+            const top = total > 0 ? scores[0].score : 0;
+            document.getElementById('total').textContent = `Total de participantes: ${total}`;
+            document.getElementById('media').textContent = `Média de pontuação: ${media} pts`;
+            document.getElementById('top-score').textContent = `Maior pontuação: ${top} pts`;
+        }
+    </script>
+</body>
+</html>
